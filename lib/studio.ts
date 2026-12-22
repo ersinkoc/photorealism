@@ -25,11 +25,13 @@ const DENOISER_WEIGHTS = '/oidn/rt_hdr_alb_nrm.tza';
 const BASE_EXPOSURE = 0.4;
 const SUN_DISTANCE = 600;
 /** Samples behind the first denoised picture, shown while the full render is still collecting light. */
-const DRAFT_SAMPLES = 48;
+const DRAFT_SAMPLES = 16;
+/** Samples behind the second one, the first at full resolution. The render then carries on from these. */
+const PROOF_SAMPLES = 48;
 /** Pixels traced for the draft and for the full render. Larger windows are scaled up, except for prints. */
 const DRAFT_PIXELS = 0.55e6, FULL_PIXELS = 2.6e6, PRINT_SAMPLES = 2048;
 /** GPU milliseconds per frame: short while things move, long once they rest, which traces about twice as fast. */
-const MOVING_MS = 22, RESTING_MS = 60, REST_AFTER_MS = 500;
+const MOVING_MS = 22, RESTING_MS = 60, REST_AFTER_MS = 150;
 const HOME = { position: new Vector3(1.2, 3.9, 14.2), target: new Vector3(0.0, 1.62, -0.4) };
 
 export class Studio {
@@ -55,7 +57,7 @@ export class Studio {
   private capture: ((b: Blob | null) => void) | null = null;
   private observer?: ResizeObserver;
   private inset = 0;
-  /** Holds the denoised draft above the live canvas, which goes back to showing raw samples. */
+  /** Holds the latest denoised picture above the live canvas, which goes back to showing raw samples. */
   private proof = document.createElement('canvas');
   private draft = true;
   private finished = false;
@@ -164,7 +166,7 @@ export class Studio {
     this.tracer.renderSample();
     if (this.finished) {
       this.finished = false;
-      if (this.draft && this.settings.samples > DRAFT_SAMPLES) this.refine();
+      if (this.tracer.maxSamples < this.settings.samples) this.refine();
       else {
         this.proof.hidden = true;
         this.onLive();
@@ -179,7 +181,7 @@ export class Studio {
 
   private get fullScale() { return this.settings.samples >= PRINT_SAMPLES ? 1 : this.scaleTo(FULL_PIXELS); }
 
-  /** Keeps the draft on screen and starts the full render underneath it. Must run in the frame that drew it. */
+  /** Keeps the denoised picture on screen and renders the next, better one underneath it. Must run in the frame that drew it. */
   private refine() {
     this.onLive();
     this.proof.width = this.canvas.width;
@@ -187,7 +189,7 @@ export class Studio {
     this.proof.getContext('2d')!.drawImage(this.canvas, 0, 0);
     this.proof.hidden = false;
     this.tracer.renderScale = this.fullScale;
-    this.tracer.maxSamples = this.settings.samples;
+    this.tracer.maxSamples = this.draft && this.settings.samples > PROOF_SAMPLES * 1.5 ? PROOF_SAMPLES : this.settings.samples;
   }
 
   /** The picture on screen no longer matches the scene: start again from a quick draft. */

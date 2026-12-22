@@ -38,7 +38,7 @@ Settings can also go in the URL: `?azimuth=168&elevation=38&decay=0.8&samples=25
 
 ## Requirements
 
-A browser with WebGPU and a dedicated graphics card. A finished still is shown while the scene loads. A small denoised draft appears first and is replaced once the full render is done. Above about 2.6 megapixels the full render is scaled up, except at the Baskı setting. How long that takes depends on the GPU and the window size.
+A browser with WebGPU and a dedicated graphics card. A finished still is shown while the scene loads. A small denoised draft appears first, then a denoised picture at full resolution after 48 samples, which stays until the full render is done. Above about 2.6 megapixels the full render is scaled up, except at the Baskı setting. How long that takes depends on the GPU and the window size.
 
 ## How it works
 
