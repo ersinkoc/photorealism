@@ -1,0 +1,61 @@
+:root {
+  --ink: #f4ece0; --dim: #b9ac9a; --night: #14110e; --glass: rgb(22 18 14 / 0.74); --line: rgb(244 236 224 / 0.14); --sun: #ffb53d;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: var(--night); color: var(--ink); overflow: hidden; }
+body { font: 400 13px/1.45 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.studio, .stage { position: fixed; inset: 0; }
+.stage canvas:not(.proof) { display: block; touch-action: none; cursor: grab; }
+.stage canvas:active { cursor: grabbing; }
+.proof { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.proof[hidden] { display: none; }
+
+.veil { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; background: var(--night); text-align: center; }
+.veil p { margin: 0; max-width: 44ch; font-size: 15px; }
+.veil .bar { width: 220px; }
+.bar { height: 2px; background: var(--line); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--sun); transition: width 0.25s linear; }
+
+.panel { position: absolute; top: 16px; right: 16px; width: 252px; max-height: calc(100dvh - 32px); overflow-y: auto; scrollbar-width: thin; padding: 14px 18px 14px; display: grid; gap: 11px; background: var(--glass); backdrop-filter: blur(18px) saturate(1.2); border-radius: 14px; }
+.panel hr { width: 100%; height: 1px; margin: 1px 0; border: 0; background: var(--line); }
+.panel p { margin: 0; }
+
+.dial { width: 176px; justify-self: center; touch-action: none; cursor: crosshair; border-radius: 50%; }
+.dial-sky { fill: rgb(244 236 224 / 0.05); stroke: var(--dim); stroke-width: 1; }
+.dial-ring { fill: none; stroke: var(--line); }
+.dial-wall { stroke: var(--dim); stroke-width: 3; }
+.dial-camera, .dial-object { fill: var(--ink); }
+.dial-shadow { stroke: #000; stroke-width: 7; stroke-linecap: round; opacity: 0.5; }
+.dial-ray { stroke: var(--sun); stroke-width: 1; stroke-dasharray: 2 4; }
+.dial-sun { fill: var(--sun); }
+.read { display: flex; justify-content: center; gap: 18px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.read b { color: var(--ink); font-weight: 600; }
+
+.chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+button { font: inherit; color: var(--ink); background: rgb(244 236 224 / 0.08); border: 0; border-radius: 7px; padding: 6px 4px; cursor: pointer; white-space: nowrap; }
+button:hover { background: rgb(244 236 224 / 0.16); }
+button[aria-pressed='true'] { background: var(--ink); color: var(--night); }
+.actions { display: grid; gap: 5px; }
+.actions button { padding: 8px; }
+.actions .primary { background: var(--sun); color: #241500; font-weight: 600; }
+.actions .primary:hover { background: #ffc767; }
+.hint { color: var(--dim); font-size: 12px; }
+
+.slider { display: grid; grid-template-columns: 1fr auto; row-gap: 5px; }
+.slider em { font-style: normal; color: var(--dim); font-variant-numeric: tabular-nums; }
+.slider input { grid-column: 1 / -1; appearance: none; width: 100%; height: 16px; margin: 0; background: none; cursor: pointer; }
+.slider input::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(90deg, var(--ink) var(--fill), var(--line) var(--fill)); }
+.slider input::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -6px; border-radius: 50%; background: var(--ink); }
+.slider input::-moz-range-track { height: 2px; background: var(--line); }
+.slider input::-moz-range-progress { height: 2px; background: var(--ink); }
+.slider input::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--ink); }
+:focus-visible { outline: 2px solid var(--sun); outline-offset: 3px; }
+
+.status { position: absolute; left: 18px; bottom: 16px; width: 190px; display: grid; gap: 6px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgb(0 0 0 / 0.7); pointer-events: none; }
+
+@media (max-width: 640px) {
+  .panel { top: auto; bottom: 0; right: 0; left: 0; width: auto; max-height: 46dvh; border-radius: 14px 14px 0 0; }
+  .status { top: 14px; bottom: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
