@@ -21,6 +21,7 @@ export const DEFAULTS: Settings = { azimuth: 118, elevation: 34, intensity: 1, c
 
 export type Status = { stage: 'loading' | 'compiling' | 'rendering' | 'denoising' | 'done' | 'error'; label: string; progress: number };
 
+const DENOISER_WEIGHTS = '/oidn/rt_hdr_alb_nrm.tza';
 const BASE_EXPOSURE = 0.4;
 const SUN_DISTANCE = 600;
 /** Samples behind the first denoised picture, shown while the full render is still collecting light. */
@@ -72,6 +73,12 @@ export class Studio {
     const load = (label: string, progress: number) => this.onStatus({ stage: 'loading', label, progress });
     load('Ekran kartı hazırlanıyor', 0.02);
 
+    // meshes, textures and denoiser weights do not need the GPU, so they get a head start
+    this.still = new StillLife(this.scene);
+    const built = this.still.build(loadTextures(), this.settings.decay, (done) => load('Nesneler hazırlanıyor', 0.1 + 0.75 * done));
+    built.catch(() => {}); // reported where it is awaited
+    void fetch(DENOISER_WEIGHTS).catch(() => {});
+
     const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter) throw new Error('NO_WEBGPU');
     if (this.disposed) return;
@@ -94,7 +101,7 @@ export class Studio {
     // any clamp at all removes the caustics: they are rare paths that hit the sun's disc directly
     tracer.clampIndirect = 0;
     tracer.targetFrameTime = MOVING_MS;
-    this.denoiser = new OIDNDenoiser({ initUNetFromURL, auxWeightsUrl: '/oidn/rt_hdr_alb_nrm.tza' });
+    this.denoiser = new OIDNDenoiser({ initUNetFromURL, auxWeightsUrl: DENOISER_WEIGHTS });
     this.denoiser.addEventListener('error', (e) => console.error('[denoiser]', e.error));
     tracer.setDenoiser(this.denoiser);
     tracer.addEventListener('progress', (e) => {
@@ -133,15 +140,12 @@ export class Studio {
     this.scene.environment = this.sky;
     this.scene.background = this.sky;
 
-    load('Dokular hazırlanıyor', 0.08);
-    const textures = await loadTextures();
+    this.resize();
     await skyDone;
     if (this.disposed) return;
-    this.still = new StillLife(this.scene);
-    await this.still.build(textures, this.settings.decay, (done) => load('Nesneler hazırlanıyor', 0.15 + 0.65 * done));
+    await built;
     if (this.disposed) return;
 
-    this.resize();
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(this.canvas.parentElement!);
     load('Işın ağacı kuruluyor', 0.8);
