@@ -4,10 +4,13 @@ import {
 } from 'three/webgpu';
 import { rng } from './noise';
 import type { Band, TextureName, TextureSet } from './textures';
-import { buildGlass, GLASSES } from './geometry/glass';
-import { halfOrangeGeometry, orangeGeometry, sliceGeometry, stemGeometry } from './geometry/orange';
-import { clothGeometry, dropGeometry, knifeGeometry, tableGeometry, vaseGeometry, wallGeometry } from './geometry/props';
-import { bouquet, citrusLeafGeometry } from './geometry/tulips';
+import { MeshBVH } from 'three-mesh-bvh';
+import { BVH_OPTIONS } from './geometry/builders';
+import type { GLASSES } from './geometry/glass';
+import { stemGeometry } from './geometry/orange';
+import { MeshPool } from './geometry/pool';
+import { dropGeometry, knifeGeometry, tableGeometry, wallGeometry } from './geometry/props';
+import { citrusLeafGeometry } from './geometry/tulips';
 
 function loadBand(name: TextureName, band: Band): Promise<TextureSet> {
   return new Promise((resolve, reject) => {
@@ -61,11 +64,11 @@ const map = (s: TextureSet, k: 'color' | 'rough' | 'bump') => {
 type Scatter = { scatterStrength?: number; multiscatterColor?: Color; scatterAnisotropy?: number };
 
 const VASE = { x: -2.05, z: -1.15 };
-const pause = () => new Promise<void>((r) => setTimeout(r));
 
 export class StillLife {
   readonly group = new Group();
   private flowers: Mesh[] = [];
+  private pool = new MeshPool();
   private petalMat = new MeshPhysicalMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.62, transmission: 0.38, thickness: 0, ior: 1.35, sheen: 0.25, sheenRoughness: 0.5 });
   private greenMat = new MeshPhysicalMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.5, transmission: 0.12, thickness: 0, ior: 1.4 });
   private darkMat = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.8 });
@@ -79,8 +82,23 @@ export class StillLife {
     return mesh;
   }
 
-  async build(tex: Textures, onStep: (label: string) => void) {
-    onStep('Masa kuruluyor'); await pause();
+  async build(tex: Textures, decay: number, onProgress: (done: number) => void) {
+    const CL = { x: 0.95, z: 1.3, ry: 0.13 }, R = 0.4;
+    const toCloth = (x: number, z: number, r: number) => {
+      const p = new Vector3(x - CL.x, 0, z - CL.z).applyEuler(new Euler(0, -CL.ry, 0));
+      return { x: p.x, z: p.z, r };
+    };
+    // the biggest meshes go first, so none of them is left running alone at the end
+    const jobs = [
+      this.pool.make('vase'), this.pool.make('orange', 1.3), this.pool.make('orange', 4.1), this.pool.make('orange', 7.7),
+      this.pool.make('cloth', 5.0, 3.0, [toCloth(1.0, 1.28, 0.5), toCloth(1.95, 1.12, 0.45), toCloth(1.95, 1.95, 0.75), toCloth(0.2, 0.45, 0.8), toCloth(0.28, 1.72, 0.3), toCloth(2.75, 1.75, 0.7), toCloth(0.45, -0.3, 0.55), toCloth(1.62, -0.35, 0.45)]),
+      this.pool.make('half', 4.1, R), this.pool.make('half', 9.2, R), this.pool.make('slice', 3.3), this.pool.make('slice', 5.5, 0.33, 0.045),
+    ] as const;
+    const glasses = this.glasses(), flowers = this.setDecay(decay);
+    const pending: Promise<unknown>[] = [...jobs, glasses, flowers];
+    let done = 0;
+    for (const p of pending) void p.then(() => onProgress(++done / pending.length), () => {});
+
     const wood = new MeshPhysicalMaterial({ map: tex.oak, vertexColors: true, roughnessMap: tex.oakRough, roughness: 1, normalMap: tex.oakNormal, normalScale: new Vector2(1.4, 1.4) });
     this.add(tableGeometry(), wood);
     const plaster = new MeshPhysicalMaterial({ map: tex.wall, roughness: 0.93, normalMap: tex.wallNormal, normalScale: new Vector2(2, 2) });
@@ -91,12 +109,10 @@ export class StillLife {
     this.add(new BoxGeometry(80, 0.4, 60), new MeshPhysicalMaterial({ color: '#9c8a72', roughness: 0.95 }), 0, -7.8, 0);
     this.shrub();
 
-    onStep('Portakallar'); await pause();
     const skin = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.46, ior: 1.47, clearcoat: 0.22, clearcoatRoughness: 0.32 });
-    const fruit = [orangeGeometry(1.3), orangeGeometry(4.1), orangeGeometry(7.7)];
-    await pause();
+    const [vase, o1, o2, o3, cloth, half1, half2, slice, rimSlice] = await Promise.all(jobs);
+    const fruit = [o1.main, o2.main, o3.main];
     const stem = stemGeometry(), stemMat = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.9 });
-    const R = 0.4;
     const place: [number, number, number, number, number, number, number, number][] = [
       // x, y, z, rx, ry, rz, scale, shape
       [-0.98, R * 0.965, 0.35, 0.55, 0.4, 0.25, 1.04, 0], [-0.96, R * 0.96, -0.62, -0.3, 1.8, -0.5, 0.98, 1],
@@ -112,18 +128,12 @@ export class StillLife {
     this.add(citrusLeafGeometry(2), leafMat, 3.05, 0.77, 0.12, 0.35, -0.5, -0.25, 0.95);
     this.add(citrusLeafGeometry(6), leafMat, 3.3, 0.02, 0.62, 0.05, -0.75, 0, 0.9);
 
-    onStep('Kumaş ve kesik portakal'); await pause();
-    const CL = { x: 0.95, z: 1.3, ry: 0.13 };
-    const toCloth = (x: number, z: number, r: number) => {
-      const p = new Vector3(x - CL.x, 0, z - CL.z).applyEuler(new Euler(0, -CL.ry, 0));
-      return { x: p.x, z: p.z, r };
-    };
     const linen = new MeshPhysicalMaterial({ map: map(tex.linen, 'color'), vertexColors: true, side: DoubleSide, roughness: 0.92, bumpMap: map(tex.linen, 'bump'), bumpScale: 0.011, sheen: 0.35, sheenRoughness: 0.55, sheenColor: new Color('#efe9dc') });
-    this.add(clothGeometry(5.0, 3.0, [toCloth(1.0, 1.28, 0.5), toCloth(1.95, 1.12, 0.45), toCloth(1.95, 1.95, 0.75), toCloth(0.2, 0.45, 0.8), toCloth(0.28, 1.72, 0.3), toCloth(2.75, 1.75, 0.7), toCloth(0.45, -0.3, 0.55), toCloth(1.62, -0.35, 0.45)]), linen, CL.x, 0, CL.z, 0, CL.ry, 0);
+    this.add(cloth.main, linen, CL.x, 0, CL.z, 0, CL.ry, 0);
     const pulp = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.28, ior: 1.38, clearcoat: 0.55, clearcoatRoughness: 0.12 });
-    this.add(halfOrangeGeometry(4.1, R), pulp, 1.0, 0.36, 1.28, 0.62, 0.42, 0.05);
-    this.add(halfOrangeGeometry(9.2, R), pulp, 1.95, 0.4, 1.12, 0.16, 1.4, 0.08);
-    this.add(sliceGeometry(3.3), pulp, 0.28, 0.05, 1.72, 0.02, 0.5, 0.02);
+    this.add(half1.main, pulp, 1.0, 0.36, 1.28, 0.62, 0.42, 0.05);
+    this.add(half2.main, pulp, 1.95, 0.4, 1.12, 0.16, 1.4, 0.08);
+    this.add(slice.main, pulp, 0.28, 0.05, 1.72, 0.02, 0.5, 0.02);
 
     const knife = knifeGeometry();
     const steel = new MeshPhysicalMaterial({ color: '#c9ccd0', metalness: 1, roughness: 0.16, side: DoubleSide });
@@ -132,15 +142,20 @@ export class StillLife {
     this.add(knife.handle, new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, side: DoubleSide }), ...kg);
     this.add(knife.rivets, new MeshPhysicalMaterial({ color: '#c79a5b', metalness: 1, roughness: 0.3 }), ...kg);
 
-    onStep('Bardaklar dolduruluyor'); await pause();
-    this.glasses(pulp);
-
-    onStep('Vazo'); await pause();
-    this.add(vaseGeometry(), new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 0.35, clearcoatRoughness: 0.18 }), VASE.x, 0, VASE.z);
+    // slice of orange hung on the rim of the juice glass
+    this.add(rimSlice.main, pulp, 1.62 + 0.3, 1.5, -0.42 + 0.2, Math.PI / 2, 0, 0.5);
+    this.add(vase.main, new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 0.35, clearcoatRoughness: 0.18 }), VASE.x, 0, VASE.z);
     this.drops();
+    await Promise.all([glasses, flowers]);
+    this.pool.shrink();
+
+    // what is left is small enough to do here
+    this.group.traverse((o) => {
+      if (o instanceof Mesh && !o.geometry.boundsTree) o.geometry.boundsTree = new MeshBVH(o.geometry, BVH_OPTIONS);
+    });
   }
 
-  private glasses(pulp: Material) {
+  private async glasses() {
     const clear = () => new MeshPhysicalMaterial({ color: '#ffffff', transmission: 1, thickness: 1, roughness: 0, ior: 1.5, attenuationColor: new Color('#dff0e8'), attenuationDistance: 6 });
     const juice = (color: string, distance: number, extra: Scatter = {}) =>
       Object.assign(new MeshPhysicalMaterial({ color: '#ffffff', transmission: 1, thickness: 1, roughness: 0, ior: 1.34, attenuationColor: new Color(color), attenuationDistance: distance }), extra);
@@ -150,14 +165,12 @@ export class StillLife {
       ['slim', 2.35, -1.05, juice('#15a06e', 0.5)],
       ['goblet', 0.72, -1.55, juice('#1d59c9', 0.6)],
     ];
-    for (const [k, x, z, m] of set) {
+    await Promise.all(set.map(async ([k, x, z, m]) => {
       const y = k === 'tumbler' || k === 'highball' ? 0.022 : 0.002;
-      const { glass, liquid } = buildGlass(GLASSES[k], k === 'highball');
+      const { glass, liquid } = await this.pool.make('glass', k, k === 'highball');
       this.add(glass, clear(), x, y, z);
       this.add(liquid, m, x, y, z);
-    }
-    // slice of orange hung on the rim of the juice glass
-    this.add(sliceGeometry(5.5, 0.33, 0.045), pulp, 1.62 + 0.3, 1.5, -0.42 + 0.2, Math.PI / 2, 0, 0.5);
+    }));
   }
 
   private drops() {
@@ -191,9 +204,11 @@ export class StillLife {
   }
 
   /** 0 = just bought, 1 = spent. Rebuilds only the bouquet. */
-  setDecay(decay: number) {
+  async setDecay(decay: number) {
+    const b = await this.pool.make('bouquet', { x: VASE.x, y: 2.12, z: VASE.z, r: 0.27 }, decay);
     for (const f of this.flowers) { this.group.remove(f); f.geometry.dispose(); }
-    const b = bouquet({ x: VASE.x, y: 2.12, z: VASE.z, r: 0.27 }, decay);
     this.flowers = [this.add(b.petals, this.petalMat), this.add(b.greens, this.greenMat), this.add(b.stamens, this.darkMat)];
   }
+
+  dispose() { this.pool.dispose(); }
 }

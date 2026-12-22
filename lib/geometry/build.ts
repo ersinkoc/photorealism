@@ -1,18 +1,47 @@
-import { BufferAttribute, BufferGeometry, Vector3 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
 import type { RGB } from '../noise';
 
 export type Vert = { p: Vector3; c?: RGB };
 
+/** Typed array that grows as it is filled; plain arrays of this size keep the garbage collector busy. */
+export class Growing<T extends Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>> {
+  length = 0;
+  constructor(public data: T) {}
+
+  /** Makes room for `n` more values and returns the index of the first. */
+  extend(n: number) {
+    const at = this.length;
+    this.length += n;
+    if (this.length > this.data.length) {
+      const next = new (this.data.constructor as new (n: number) => T)(Math.max(this.length, this.data.length * 2));
+      next.set(this.data);
+      this.data = next;
+    }
+    return at;
+  }
+
+  push(...v: number[]) { const at = this.extend(v.length); for (let i = 0; i < v.length; i++) this.data[at + i] = v[i]; }
+  trimmed() { return this.data.slice(0, this.length) as T; }
+}
+
 /** Collects vertices and faces from several patches into one indexed, vertex coloured geometry. */
 export class MeshBuilder {
-  pos: number[] = [];
-  col: number[] = [];
-  idx: number[] = [];
+  pos = new Growing(new Float32Array(3072));
+  col = new Growing(new Float32Array(3072));
+  idx = new Growing(new Uint32Array(3072));
 
   vertex(p: Vector3, c: RGB = [1, 1, 1]) {
-    this.pos.push(p.x, p.y, p.z);
-    this.col.push(c[0], c[1], c[2]);
-    return this.pos.length / 3 - 1;
+    const at = this.pos.extend(3), pos = this.pos.data;
+    pos[at] = p.x; pos[at + 1] = p.y; pos[at + 2] = p.z;
+    this.col.extend(3);
+    const col = this.col.data;
+    col[at] = c[0]; col[at + 1] = c[1]; col[at + 2] = c[2];
+    return at / 3;
+  }
+
+  face(a: number, b: number, c: number) {
+    const at = this.idx.extend(3), idx = this.idx.data;
+    idx[at] = a; idx[at + 1] = b; idx[at + 2] = c;
   }
 
   /** nu x nv patch. With wrapU the last column is welded to the first, so normals have no seam. */
@@ -25,15 +54,15 @@ export class MeshBuilder {
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
       const a = base + j * cols + i, b = base + j * cols + ((i + 1) % (wrapU ? nu : nu + 2));
       const c = a + cols, d = b + cols;
-      if (flip) this.idx.push(a, c, b, b, c, d); else this.idx.push(a, b, c, b, d, c);
+      if (flip) { this.face(a, c, b); this.face(b, c, d); } else { this.face(a, b, c); this.face(b, d, c); }
     }
   }
 
   build() {
     const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
-    g.setAttribute('color', new BufferAttribute(new Float32Array(this.col), 3));
-    g.setIndex(new BufferAttribute(new Uint32Array(this.idx), 1));
+    g.setAttribute('position', new BufferAttribute(this.pos.trimmed(), 3));
+    g.setAttribute('color', new BufferAttribute(this.col.trimmed(), 3));
+    g.setIndex(new BufferAttribute(this.idx.trimmed(), 1));
     g.computeVertexNormals();
     return g;
   }
@@ -85,12 +114,12 @@ export function revolve(profile: [number, number][], segments: number, shade?: (
   const last = point(0, profile[n - 1][1], 0);
   const at = (j: number, i: number) => 1 + (j - 1) * segments + (i % segments);
   for (let i = 0; i < segments; i++) {
-    m.idx.push(first, at(1, i), at(1, i + 1));
+    m.face(first, at(1, i), at(1, i + 1));
     for (let j = 1; j < n - 2; j++) {
       const a = at(j, i), b = at(j, i + 1), c = at(j + 1, i), d = at(j + 1, i + 1);
-      m.idx.push(a, c, b, b, c, d);
+      m.face(a, c, b); m.face(b, c, d);
     }
-    m.idx.push(at(n - 2, i), last, at(n - 2, i + 1));
+    m.face(at(n - 2, i), last, at(n - 2, i + 1));
   }
   return m.build();
 }

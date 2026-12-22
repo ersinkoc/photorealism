@@ -45,10 +45,11 @@ A browser with WebGPU and a dedicated graphics card. A denoised draft appears af
 - **Light transport:** [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer) on WebGPU compute. Indirect light is not clamped, because clamping removes the caustics.
 - **Sun and sky:** a single scattering atmosphere model gives the sky and the colour of the sunlight at each elevation. The sun is a disc with a real angular size, which is what gives shadows their soft edge. The disc is about three times wider than the real one so the caustics converge in reasonable time. (`lib/sky.ts`)
 - **Drinks:** glass and liquid are closed solids that overlap slightly, so light refracts as it would at a real glass to liquid boundary. The orange juice scatters light inside its volume. (`lib/geometry/glass.ts`)
-- **Oranges:** the pores are displaced geometry, about 320,000 vertices per fruit. (`lib/geometry/orange.ts`)
+- **Oranges:** the pores are displaced geometry, about 195,000 vertices per fruit. (`lib/geometry/orange.ts`)
 - **Tulips:** stems are grown step by step against gravity, and petals curl, shrink, brown and drop with age. (`lib/geometry/tulips.ts`)
 - **Wood and plaster:** CC0 scans from [Poly Haven](https://polyhaven.com). Each board is cut from its own strip of the oak. (`public/textures`)
 - **Linen:** an uneven plain weave, generated in web workers. (`lib/textures.ts`)
+- **Loading:** meshes and their ray tracing trees are built together in a pool of web workers. (`lib/geometry/pool.ts`)
 - **Finishing:** Open Image Denoise through [oidn-webgpu](https://github.com/pissang/oidn-webgpu), then AgX with a film curve. (`lib/film.ts`)
 
 ## Development

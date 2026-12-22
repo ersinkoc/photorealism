@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from 'three/webgpu';
+import { Quaternion, Vector3 } from 'three';
 import { clamp, hex, mix, mixRGB, noise3, rng, smoothstep, type RGB } from '../noise';
 import { MeshBuilder } from './build';
 
@@ -170,12 +170,12 @@ export function bouquet(mouth: Mouth, decay: number) {
     const yaw = new Quaternion().setFromAxisAngle(UP, i * 2.4 + 0.6);
     petal(tmp, (p) => { p.applyQuaternion(rot).applyQuaternion(yaw); }, { phi: i % 2 ? Math.PI / 2 : -Math.PI / 2, w: clamp(d.w * 0.3), tint: clamp(d.w * 0.8), open: 0.3, seed: d.seed, inner: false, size: 0.76, variety: d.variety });
     let low = Infinity, cx = 0, cz = 0;
-    const cnt = tmp.pos.length / 3;
-    for (let k = 0; k < tmp.pos.length; k += 3) { low = Math.min(low, tmp.pos[k + 1]); cx += tmp.pos[k] / cnt; cz += tmp.pos[k + 2] / cnt; }
+    const cnt = tmp.pos.length / 3, tp = tmp.pos.data;
+    for (let k = 0; k < tmp.pos.length; k += 3) { low = Math.min(low, tp[k + 1]); cx += tp[k] / cnt; cz += tp[k + 2] / cnt; }
     const base = petals.pos.length / 3;
-    for (let k = 0; k < tmp.pos.length; k += 3) petals.pos.push(tmp.pos[k] - cx + spots[i][0], tmp.pos[k + 1] - low + 0.002, tmp.pos[k + 2] - cz + spots[i][1]);
-    petals.col.push(...tmp.col);
-    for (const id of tmp.idx) petals.idx.push(id + base);
+    for (let k = 0; k < tmp.pos.length; k += 3) petals.pos.push(tp[k] - cx + spots[i][0], tp[k + 1] - low + 0.002, tp[k + 2] - cz + spots[i][1]);
+    petals.col.push(...tmp.col.trimmed());
+    for (const id of tmp.idx.trimmed()) petals.idx.push(id + base);
   }
   return { petals: petals.build(), greens: greens.build(), stamens: dark.build() };
 }

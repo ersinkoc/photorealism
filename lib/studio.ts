@@ -3,7 +3,6 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { PhysicalCamera } from 'three-gpu-pathtracer';
 import { OIDNDenoiser, TRANSMISSIVE_BACKGROUND_ENVIRONMENT, WebGPUPathTracer } from 'three-gpu-pathtracer/webgpu';
 import { initUNetFromURL } from 'oidn-webgpu';
-import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker';
 import { applyFilmLook } from './film';
 import { SKY_H, SKY_W, sunDirection, sunLight, type SunState } from './sky';
 import { loadTextures, StillLife } from './still-life';
@@ -82,7 +81,6 @@ export class Studio {
     this.applyExposure();
 
     const tracer = this.tracer = new WebGPUPathTracer(this.renderer);
-    tracer.setBVHWorker(GenerateMeshBVHWorker);
     tracer.commonAttributes = ['normal'];
     tracer.maxBounces = 14;
     tracer.maxSubsurfaceBounces = 96;
@@ -135,11 +133,7 @@ export class Studio {
     await skyDone;
     if (this.disposed) return;
     this.still = new StillLife(this.scene);
-    let step = 0;
-    await this.still.build(textures, (label) => load(label, 0.3 + 0.07 * step++));
-    load('Çiçekler', 0.7);
-    await new Promise((r) => setTimeout(r));
-    this.still.setDecay(this.settings.decay);
+    await this.still.build(textures, this.settings.decay, (done) => load('Nesneler hazırlanıyor', 0.15 + 0.65 * done));
     if (this.disposed) return;
 
     this.resize();
@@ -246,8 +240,9 @@ export class Studio {
     this.building = true;
     do {
       this.rebuild = false;
+      await this.still.setDecay(this.settings.decay);
+      if (this.disposed) return;
       this.invalidate();
-      this.still.setDecay(this.settings.decay);
       this.scene.updateMatrixWorld(true);
       await this.tracer.setScene(this.scene, this.camera);
     } while (this.rebuild && !this.disposed);
@@ -305,6 +300,7 @@ export class Studio {
     this.disposed = true;
     this.observer?.disconnect();
     this.proof.remove();
+    this.still?.dispose();
     this.controls?.dispose();
     this.skyWorker?.terminate();
     this.renderer?.setAnimationLoop(null);

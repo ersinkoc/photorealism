@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, Vector3, type BufferGeometry } from 'three/webgpu';
+import { BoxGeometry, BufferAttribute, Vector3, type BufferGeometry } from 'three';
 import { clamp, fbm, hex, mix, mixRGB, noise3, smoothstep, worley } from '../noise';
 import { fillet, MeshBuilder, revolve, subdivide } from './build';
 
@@ -9,7 +9,7 @@ export function vaseGeometry() {
   const lip: [number, number][] = [];
   for (let k = 1; k < 8; k++) { const t = (k / 8) * Math.PI; lip.push([0.3725 + Math.cos(t) * 0.0275, 2.16 + Math.sin(t) * 0.03]); }
   const clay = hex('#9a6a48'), clayD = hex('#7a5038'), glaze = hex('#dcd3c0'), glazeW = hex('#c3b79f'), iron = hex('#4a3222');
-  return revolve(subdivide([...outer, ...lip, ...inner.reverse()], 0.0075), 620, (p) => {
+  return revolve(subdivide([...outer, ...lip, ...inner.reverse()], 0.0115), 420, (p) => {
     const a = Math.atan2(p.z, p.x), x = Math.cos(a), z = Math.sin(a);
     const line = 0.42 + 0.05 * noise3(x * 1.4, z * 1.4, 2) + 0.015 * noise3(x * 7, z * 7, 5);
     const g = smoothstep(line - 0.005, line + 0.01, p.y);
@@ -80,7 +80,7 @@ export function clothGeometry(w: number, d: number, rests: Rest[]) {
     { x: -0.75, z: 0.1, a: 1.3, w: 0.13, h: 0.09, l: 1.0 },
   ];
   const cream = hex('#e9e2d2'), blue = hex('#4f6d8f');
-  const NU = 620, NV = 420;
+  const NU = 500, NV = 330;
   m.grid(NU, NV, false, (u, v, out) => {
     const x = (u - 0.5) * w, z = (v - 0.5) * d;
     const wx = x + noise3(x * 0.7, z * 0.7, 3) * 0.3, wz = z + noise3(x * 0.7, z * 0.7, 9) * 0.3;

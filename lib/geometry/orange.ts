@@ -1,4 +1,4 @@
-import { Vector3 } from 'three/webgpu';
+import { Vector3 } from 'three';
 import { clamp, fbm, hex, mix, mixRGB, noise3, smoothstep, worley, type RGB } from '../noise';
 import { MeshBuilder } from './build';
 
@@ -35,7 +35,7 @@ function peel(d: Vector3, seed: number, R: number, out: Vector3): RGB {
 }
 
 /** Whole orange as a displaced cube sphere: even vertex spacing, so the pores are real geometry. */
-export function orangeGeometry(seed: number, R = 0.4, N = 230) {
+export function orangeGeometry(seed: number, R = 0.4, N = 180) {
   const m = new MeshBuilder(), d = new Vector3();
   const faces: [Vector3, Vector3, Vector3][] = [
     [new Vector3(1, 0, 0), new Vector3(0, 0, -1), new Vector3(0, 1, 0)], [new Vector3(-1, 0, 0), new Vector3(0, 0, 1), new Vector3(0, 1, 0)],
@@ -105,14 +105,14 @@ function flesh(rho: number, ang: number, seed: number): { h: number; c: RGB } {
 /** Half an orange, cut face up at y = 0, lying in the lower hemisphere. */
 export function halfOrangeGeometry(seed: number, R = 0.4) {
   const m = new MeshBuilder(), d = new Vector3(), e = new Vector3();
-  const U = 620;
+  const U = 500;
   const rimRadius = (a: number) => { d.set(Math.cos(a), 0, Math.sin(a)); peel(d, seed, R, e); return Math.hypot(e.x, e.z); };
-  m.grid(U, 190, true, (u, v, out) => {
+  m.grid(U, 120, true, (u, v, out) => {
     const a = u * Math.PI * 2, p = Math.PI / 2 + v * (Math.PI / 2 - 0.004);
     d.set(Math.cos(a) * Math.sin(p), Math.cos(p), Math.sin(a) * Math.sin(p));
     return peel(d, seed, R, out);
   });
-  m.grid(U, 230, true, (u, v, out) => {
+  m.grid(U, 200, true, (u, v, out) => {
     const a = u * Math.PI * 2, rho = Math.max(0.002, 1 - v);
     const { h, c } = flesh(rho, a > Math.PI ? a - Math.PI * 2 : a, seed);
     const r = rimRadius(a) * rho;
@@ -124,8 +124,8 @@ export function halfOrangeGeometry(seed: number, R = 0.4) {
 
 /** Round slice, axis along y, thick enough to show peel around the edge. */
 export function sliceGeometry(seed: number, R = 0.37, T = 0.05) {
-  const m = new MeshBuilder(), U = 480;
-  for (const s of [1, -1]) m.grid(U, 150, true, (u, v, out) => {
+  const m = new MeshBuilder(), U = 420;
+  for (const s of [1, -1]) m.grid(U, 130, true, (u, v, out) => {
     const a = u * Math.PI * 2, rho = Math.max(0.002, 1 - v);
     const { h, c } = flesh(rho, a > Math.PI ? a - Math.PI * 2 : a, seed);
     out.set(Math.cos(a) * R * rho, s * (T / 2 + h * 0.8), Math.sin(a) * R * rho);
