@@ -17,7 +17,7 @@ export type Settings = SunState & {
   samples: number;
 };
 
-export const DEFAULTS: Settings = { azimuth: 118, elevation: 34, intensity: 1, cloud: 0.04, decay: 0.42, exposure: 0, aperture: 5.6, samples: 512 };
+export const DEFAULTS: Settings = { azimuth: 118, elevation: 34, intensity: 1, cloud: 0.04, decay: 0.42, exposure: 0, aperture: 5.6, samples: 256 };
 
 export type Status = { stage: 'loading' | 'compiling' | 'rendering' | 'denoising' | 'done' | 'error'; label: string; progress: number };
 
@@ -25,6 +25,10 @@ const BASE_EXPOSURE = 0.4;
 const SUN_DISTANCE = 600;
 /** Samples behind the first denoised picture, shown while the full render is still collecting light. */
 const DRAFT_SAMPLES = 48;
+/** Pixels traced for the draft and for the full render. Larger windows are scaled up, except for prints. */
+const DRAFT_PIXELS = 0.55e6, FULL_PIXELS = 2.6e6, PRINT_SAMPLES = 2048;
+/** GPU milliseconds per frame: short while things move, long once they rest, which traces about twice as fast. */
+const MOVING_MS = 22, RESTING_MS = 60, REST_AFTER_MS = 500;
 const HOME = { position: new Vector3(1.2, 3.9, 14.2), target: new Vector3(0.0, 1.62, -0.4) };
 
 export class Studio {
@@ -54,8 +58,9 @@ export class Studio {
   private proof = document.createElement('canvas');
   private draft = true;
   private finished = false;
+  private changedAt = 0;
 
-  constructor(private canvas: HTMLCanvasElement, private onStatus: (s: Status) => void) {
+  constructor(private canvas: HTMLCanvasElement, private onStatus: (s: Status) => void, private onLive: () => void) {
     this.sky = new DataTexture(new Float32Array(SKY_W * SKY_H * 4), SKY_W, SKY_H, RGBAFormat, FloatType);
     this.sky.colorSpace = LinearSRGBColorSpace;
     this.sky.wrapS = RepeatWrapping; this.sky.wrapT = ClampToEdgeWrapping;
@@ -82,14 +87,13 @@ export class Studio {
 
     const tracer = this.tracer = new WebGPUPathTracer(this.renderer);
     tracer.commonAttributes = ['normal'];
-    tracer.maxBounces = 14;
+    tracer.maxBounces = 10;
     tracer.maxSubsurfaceBounces = 96;
     tracer.transmissiveBackground = TRANSMISSIVE_BACKGROUND_ENVIRONMENT;
     tracer.filterGlossyFactor = 0.5;
     // any clamp at all removes the caustics: they are rare paths that hit the sun's disc directly
     tracer.clampIndirect = 0;
-    tracer.targetFrameTime = 22;
-    tracer.maxSamples = Math.min(DRAFT_SAMPLES, this.settings.samples);
+    tracer.targetFrameTime = MOVING_MS;
     this.denoiser = new OIDNDenoiser({ initUNetFromURL, auxWeightsUrl: '/oidn/rt_hdr_alb_nrm.tza' });
     this.denoiser.addEventListener('error', (e) => console.error('[denoiser]', e.error));
     tracer.setDenoiser(this.denoiser);
@@ -100,7 +104,8 @@ export class Studio {
         return;
       }
       if (this.building) return;
-      if (e.stage === 'rendering') this.onStatus({ stage: 'rendering', label: `${Math.round(e.samples?.avg ?? 0)} / ${this.settings.samples} örnek`, progress: Math.min(1, (e.samples?.avg ?? 0) / this.settings.samples) });
+      if (e.stage === 'rendering' && this.draft) this.onStatus({ stage: 'rendering', label: 'Taslak hesaplanıyor', progress: (e.progress ?? 0) * 0.1 });
+      else if (e.stage === 'rendering') this.onStatus({ stage: 'rendering', label: `${Math.round(e.samples?.avg ?? 0)} / ${this.settings.samples} örnek`, progress: Math.min(1, (e.samples?.avg ?? 0) / this.settings.samples) });
       else if (e.stage === 'denoising') this.onStatus({ stage: 'denoising', label: 'Son kumlanma temizleniyor', progress: e.progress ?? 0 });
       else this.onStatus({ stage: 'compiling', label: 'Işık çekirdekleri derleniyor', progress: e.progress ?? 0 });
     });
@@ -145,17 +150,20 @@ export class Studio {
     await this.tracer.setScene(this.scene, this.camera);
     if (this.disposed) return;
     this.ready = true;
+    this.invalidate();
     this.renderer.setAnimationLoop(this.frame);
   }
 
   private frame = () => {
     this.controls.update();
+    if (performance.now() - this.changedAt > REST_AFTER_MS) this.tracer.targetFrameTime = RESTING_MS;
     this.tracer.renderSample();
     if (this.finished) {
       this.finished = false;
-      if (this.draft && this.settings.samples > this.tracer.maxSamples) this.refine();
+      if (this.draft && this.settings.samples > DRAFT_SAMPLES) this.refine();
       else {
         this.proof.hidden = true;
+        this.onLive();
         this.onStatus({ stage: 'done', label: 'Fotoğraf hazır', progress: 1 });
       }
       this.draft = false;
@@ -163,12 +171,18 @@ export class Studio {
     if (this.capture) { const done = this.capture; this.capture = null; (this.proof.hidden ? this.canvas : this.proof).toBlob(done, 'image/png'); }
   };
 
-  /** Keeps the picture on screen and carries on sampling underneath it. Must run in the frame that drew it. */
+  private scaleTo(pixels: number) { return Math.min(1, Math.sqrt(pixels / (this.canvas.width * this.canvas.height))); }
+
+  private get fullScale() { return this.settings.samples >= PRINT_SAMPLES ? 1 : this.scaleTo(FULL_PIXELS); }
+
+  /** Keeps the draft on screen and starts the full render underneath it. Must run in the frame that drew it. */
   private refine() {
+    this.onLive();
     this.proof.width = this.canvas.width;
     this.proof.height = this.canvas.height;
     this.proof.getContext('2d')!.drawImage(this.canvas, 0, 0);
     this.proof.hidden = false;
+    this.tracer.renderScale = this.fullScale;
     this.tracer.maxSamples = this.settings.samples;
   }
 
@@ -177,11 +191,15 @@ export class Studio {
     this.proof.hidden = true;
     this.draft = true;
     this.finished = false;
+    this.changedAt = performance.now();
+    this.tracer.targetFrameTime = MOVING_MS;
+    this.tracer.renderScale = this.settings.samples > DRAFT_SAMPLES ? Math.min(this.fullScale, this.scaleTo(DRAFT_PIXELS)) : this.fullScale;
     this.tracer.maxSamples = Math.min(DRAFT_SAMPLES, this.settings.samples);
   }
 
   private cameraMoved() {
     if (!this.ready) return;
+    this.onLive();
     this.invalidate();
     this.tracer.updateCamera();
   }
@@ -190,6 +208,7 @@ export class Studio {
     const prev = this.settings;
     this.settings = { ...next };
     if (!this.tracer) return;
+    if (Object.keys(next).some((k) => prev[k as keyof Settings] !== next[k as keyof Settings])) this.onLive();
     if (prev.azimuth !== next.azimuth || prev.elevation !== next.elevation || prev.intensity !== next.intensity || prev.cloud !== next.cloud) this.applySun();
     if (prev.exposure !== next.exposure) { this.applyExposure(); this.proof.hidden = true; }
     if (prev.aperture !== next.aperture) { this.applyAperture(); this.cameraMoved(); }

@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULTS, Studio, type Settings, type Status } from '@/lib/studio';
+import { Poster } from './Poster';
 import { SunDial } from './SunDial';
 
 const LIGHTS: { name: string; set: Partial<Settings> }[] = [
@@ -11,7 +12,7 @@ const LIGHTS: { name: string; set: Partial<Settings> }[] = [
   { name: 'Ters ışık', set: { azimuth: 168, elevation: 38, intensity: 1.2, cloud: 0, exposure: 0.4 } },
   { name: 'Bulutlu', set: { azimuth: -60, elevation: 48, intensity: 1, cloud: 0.8, exposure: 0.6 } },
 ];
-const QUALITY = [{ name: 'Hızlı', samples: 128 }, { name: 'Foto', samples: 512 }, { name: 'Baskı', samples: 4096 }];
+const QUALITY = [{ name: 'Hızlı', samples: 96 }, { name: 'Foto', samples: 256 }, { name: 'Baskı', samples: 2048 }];
 const STOPS = [1.4, 2, 2.8, 4, 5.6, 8, 11, 16];
 
 const decayWord = (d: number) => (d < 0.2 ? 'taze' : d < 0.4 ? 'solacak' : d < 0.7 ? 'soluyor' : 'solmuş');
@@ -40,12 +41,14 @@ export default function StudioView() {
   const [panel, setPanel] = useState(() => new URLSearchParams(window.location.search).get('ui') !== '0');
   const [started, setStarted] = useState(false);
   const first = useRef(settings);
+  // the still only matches the default scene; it steps aside once the live picture is clean, or on any change
+  const [poster, setPoster] = useState(() => panel && (Object.keys(DEFAULTS) as (keyof Settings)[]).every((k) => k === 'samples' || settings[k] === DEFAULTS[k]));
 
   useEffect(() => {
     // a canvas can only ever hold one GPU context, and StrictMode mounts twice in development
     const el = document.createElement('canvas');
     stage.current!.append(el);
-    const s = new Studio(el, (st) => { setStatus(st); if (st.stage === 'rendering' || st.stage === 'done') setStarted(true); });
+    const s = new Studio(el, (st) => { setStatus(st); if (st.stage === 'rendering' || st.stage === 'done') setStarted(true); }, () => setPoster(false));
     studio.current = s;
     if (process.env.NODE_ENV !== 'production') (window as unknown as { studio: Studio }).studio = s;
     let gone = false;
@@ -85,9 +88,10 @@ export default function StudioView() {
   return (
     <main className="studio" data-stage={error ? 'error' : status.stage}>
       <div ref={stage} className="stage" onDoubleClick={(e) => studio.current?.focusAt(e.clientX, e.clientY)} />
+      <Poster shown={poster && !error} />
 
       {!started && !error && (
-        <div className="veil" role="status">
+        <div className={poster ? 'veil clear' : 'veil'} role="status">
           <p>{status.label}</p>
           <div className="bar"><i style={{ width: `${status.progress * 100}%` }} /></div>
         </div>

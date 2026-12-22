@@ -92,7 +92,7 @@ export class StillLife {
     const jobs = [
       this.pool.make('vase'), this.pool.make('orange', 1.3), this.pool.make('orange', 4.1), this.pool.make('orange', 7.7),
       this.pool.make('cloth', 5.0, 3.0, [toCloth(1.0, 1.28, 0.5), toCloth(1.95, 1.12, 0.45), toCloth(1.95, 1.95, 0.75), toCloth(0.2, 0.45, 0.8), toCloth(0.28, 1.72, 0.3), toCloth(2.75, 1.75, 0.7), toCloth(0.45, -0.3, 0.55), toCloth(1.62, -0.35, 0.45)]),
-      this.pool.make('half', 4.1, R), this.pool.make('half', 9.2, R), this.pool.make('slice', 3.3), this.pool.make('slice', 5.5, 0.33, 0.045),
+      this.pool.make('half', 4.1, R), this.pool.make('half', 9.2, R), this.pool.make('slice', 3.3), this.pool.make('slice', 5.5, 0.33, 0.045), this.pool.make('shrub'),
     ] as const;
     const glasses = this.glasses(), flowers = this.setDecay(decay);
     const pending: Promise<unknown>[] = [...jobs, glasses, flowers];
@@ -107,10 +107,10 @@ export class StillLife {
     this.add(wallGeometry(60, 14.2, 1.2), plaster, 0, -0.5, -14.6);
     this.add(new BoxGeometry(60, 0.45, 1.7), new MeshPhysicalMaterial({ color: '#a3694a', roughness: 0.85 }), 0, 6.8, -14.6);
     this.add(new BoxGeometry(80, 0.4, 60), new MeshPhysicalMaterial({ color: '#9c8a72', roughness: 0.95 }), 0, -7.8, 0);
-    this.shrub();
 
     const skin = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.46, ior: 1.47, clearcoat: 0.22, clearcoatRoughness: 0.32 });
-    const [vase, o1, o2, o3, cloth, half1, half2, slice, rimSlice] = await Promise.all(jobs);
+    const [vase, o1, o2, o3, cloth, half1, half2, slice, rimSlice, shrub] = await Promise.all(jobs);
+    this.add(shrub.main, new MeshPhysicalMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.45, transmission: 0.15, thickness: 0 }));
     const fruit = [o1.main, o2.main, o3.main];
     const stem = stemGeometry(), stemMat = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.9 });
     const place: [number, number, number, number, number, number, number, number][] = [
@@ -183,22 +183,6 @@ export class StillLife {
       const k = 0.012 + Math.pow(r(), 3) * 0.05;
       m.compose(p.set(x + Math.cos(a) * d, -0.004, z + Math.sin(a) * d * 0.6), q.identity(), s.set(k * (0.85 + r() * 0.4), k * 0.75, k));
       mesh.setMatrixAt(i, m);
-    }
-    this.group.add(mesh);
-  }
-
-  /** Olive-like shrub against the wall; it only ever appears out of focus. */
-  private shrub() {
-    const r = rng(12), leaf = citrusLeafGeometry(3);
-    const mat = new MeshPhysicalMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.45, transmission: 0.15, thickness: 0 });
-    const N = 1700, mesh = new InstancedMesh(leaf, mat, N), m = new Matrix4(), q = new Quaternion(), e = new Euler(), p = new Vector3(), s = new Vector3();
-    for (let i = 0; i < N; i++) {
-      const left = i % 5 < 3, a = r() * 6.28, y = -4 + Math.pow(r(), 0.7) * (left ? 8.6 : 6.1);
-      const rad = (left ? 2.5 : 1.9) * Math.sqrt(r()) * (1 - Math.max(0, (y - 1) / 9));
-      p.set((left ? -7.6 : 7.4) + Math.cos(a) * rad + Math.sin(y * 1.7) * 0.4, y, -11.4 + Math.sin(a) * rad * 0.6);
-      e.set(r() * 1.4 - 0.7, r() * 6.28, r() * 1.6 - 0.9);
-      const k = 0.6 + r() * 0.5;
-      mesh.setMatrixAt(i, m.compose(p, q.setFromEuler(e), s.set(k, k, k * 0.8)));
     }
     this.group.add(mesh);
   }

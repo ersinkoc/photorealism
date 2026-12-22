@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from 'three';
+import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { clamp, hex, mix, mixRGB, noise3, rng, smoothstep, type RGB } from '../noise';
 import { MeshBuilder } from './build';
 
@@ -180,16 +180,38 @@ export function bouquet(mouth: Mouth, decay: number) {
   return { petals: petals.build(), greens: greens.build(), stamens: dark.build() };
 }
 
+/**
+ * Olive-like shrubs against the wall; they only ever appear out of focus. One merged mesh instead of
+ * instances: every ray through a shrub would otherwise have to open dozens of overlapping leaf boxes.
+ */
+export function shrubGeometry() {
+  const r = rng(12), leaf = citrusLeafGeometry(3, 4, 10), out = new MeshBuilder();
+  const pos = leaf.getAttribute('position'), col = leaf.getAttribute('color'), idx = leaf.getIndex()!.array;
+  const m = new Matrix4(), q = new Quaternion(), e = new Euler(), p = new Vector3(), s = new Vector3();
+  for (let i = 0; i < 1700; i++) {
+    const left = i % 5 < 3, a = r() * 6.28, y = -4 + Math.pow(r(), 0.7) * (left ? 8.6 : 6.1);
+    const rad = (left ? 2.5 : 1.9) * Math.sqrt(r()) * (1 - Math.max(0, (y - 1) / 9));
+    p.set((left ? -7.6 : 7.4) + Math.cos(a) * rad + Math.sin(y * 1.7) * 0.4, y, -11.4 + Math.sin(a) * rad * 0.6);
+    e.set(r() * 1.4 - 0.7, r() * 6.28, r() * 1.6 - 0.9);
+    const k = 0.6 + r() * 0.5;
+    m.compose(p, q.setFromEuler(e), s.set(k, k, k * 0.8));
+    const base = out.pos.length / 3;
+    for (let j = 0; j < pos.count; j++) out.vertex(p.fromBufferAttribute(pos, j).applyMatrix4(m), [col.getX(j), col.getY(j), col.getZ(j)]);
+    for (let j = 0; j < idx.length; j += 3) out.face(base + idx[j], base + idx[j + 1], base + idx[j + 2]);
+  }
+  return out.build();
+}
+
 /** Glossy citrus leaf, stalk at the origin, pointing along +x. */
-export function citrusLeafGeometry(seed: number) {
+export function citrusLeafGeometry(seed: number, across = 24, along = 50) {
   const m = new MeshBuilder();
   const A = hex('#2f5a1e'), B = hex('#4b7a2a'), V = hex('#93a858');
-  m.grid(24, 50, false, (uu, v, out) => {
+  m.grid(across, along, false, (uu, v, out) => {
     const u = uu * 2 - 1;
     const W = v < 0.1 ? 0.012 : 0.2 * Math.pow(Math.sin(Math.PI * Math.pow((v - 0.1) / 0.9, 0.85)), 0.85) + 0.004;
     const vein = Math.exp(-(u * u) / 0.003), rib = Math.pow(Math.abs(Math.sin((v * 11 - Math.abs(u) * 1.6) * Math.PI)), 14) * (1 - Math.abs(u));
     out.set(v * 0.95, 0.24 * Math.sin(v * 2.5) - 0.2 * v * v + 0.4 * W * u * u + 0.02 * noise3(u * 2, v * 5, seed) - vein * 0.01 - rib * 0.004, u * W);
-    return mixRGB(mixRGB(A, B, 0.5 + 0.5 * noise3(u * 3, v * 5, seed)), V, clamp(vein * 0.8 * (v < 0.95 ? 1 : 0) + rib * 0.25));
+    return mixRGB(mixRGB(A, B, 0.5 + 0.5 * noise3(u * 3, v * 5, seed)), V, across < 10 ? 0.06 : clamp(vein * 0.8 * (v < 0.95 ? 1 : 0) + rib * 0.25));
   }, true);
   return m.build();
 }

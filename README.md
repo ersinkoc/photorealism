@@ -31,14 +31,14 @@ The interface is in Turkish.
 | Bulut | Cloud cover. Widens the sun's disc, so shadows soften |
 | Çiçekler | Age of the bouquet |
 | Pozlama, Diyafram | Exposure and f-number |
-| Hızlı, Foto, Baskı | 128, 512 or 4096 samples per pixel |
+| Hızlı, Foto, Baskı | 96, 256 or 2048 samples per pixel |
 | Drag, double-click, `H` | Orbit, focus on a point, hide the panel |
 
-Settings can also go in the URL: `?azimuth=168&elevation=38&decay=0.8&samples=512&ui=0`.
+Settings can also go in the URL: `?azimuth=168&elevation=38&decay=0.8&samples=256&ui=0`.
 
 ## Requirements
 
-A browser with WebGPU and a dedicated graphics card. A denoised draft appears after 48 samples and is replaced once the full render is done. How long that takes depends on the GPU and the window size.
+A browser with WebGPU and a dedicated graphics card. A finished still is shown while the scene loads. A small denoised draft appears first and is replaced once the full render is done. Above about 2.6 megapixels the full render is scaled up, except at the Baskı setting. How long that takes depends on the GPU and the window size.
 
 ## How it works
 
