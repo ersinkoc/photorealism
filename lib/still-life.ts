@@ -1,6 +1,6 @@
 import {
-  BoxGeometry, Color, DataTexture, DoubleSide, Euler, Group, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshPhysicalMaterial,
-  Quaternion, RepeatWrapping, SRGBColorSpace, Vector3, type BufferGeometry, type Material, type Scene,
+  BoxGeometry, Color, DataTexture, DoubleSide, Euler, Group, InstancedMesh, LinearFilter, LinearSRGBColorSpace, Matrix4, Mesh, MeshPhysicalMaterial,
+  Quaternion, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, Vector3, type BufferGeometry, type Material, type Scene,
 } from 'three/webgpu';
 import { rng } from './noise';
 import type { Band, TextureName, TextureSet } from './textures';
@@ -8,8 +8,6 @@ import { buildGlass, GLASSES } from './geometry/glass';
 import { halfOrangeGeometry, orangeGeometry, sliceGeometry, stemGeometry } from './geometry/orange';
 import { clothGeometry, dropGeometry, knifeGeometry, tableGeometry, vaseGeometry, wallGeometry } from './geometry/props';
 import { bouquet, citrusLeafGeometry } from './geometry/tulips';
-
-export type Textures = Record<TextureName, TextureSet>;
 
 function loadBand(name: TextureName, band: Band): Promise<TextureSet> {
   return new Promise((resolve, reject) => {
@@ -32,11 +30,23 @@ async function loadTexture(name: TextureName, count: number): Promise<TextureSet
   return { width, height, color: join('color'), rough: join('rough'), bump: join('bump') };
 }
 
-export async function loadTextures(): Promise<Textures> {
-  const spare = Math.min(8, Math.max(2, (navigator.hardwareConcurrency || 4) - 3));
-  const [wood, plaster, linen] = await Promise.all([loadTexture('wood', spare), loadTexture('plaster', 2), loadTexture('linen', 2)]);
-  return { wood, plaster, linen };
+/** Photographed surfaces, see public/textures/README.md. */
+async function loadScan(file: string, color: boolean) {
+  const t = await new TextureLoader().loadAsync(`/textures/${file}.webp`);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.minFilter = t.magFilter = LinearFilter;
+  t.generateMipmaps = false;
+  if (color) t.colorSpace = SRGBColorSpace;
+  return t;
 }
+
+export async function loadTextures() {
+  const [linen, oak, oakNormal, oakRough, wall, wallNormal] = await Promise.all([
+    loadTexture('linen', 4), loadScan('oak_color', true), loadScan('oak_normal', false), loadScan('oak_rough', false), loadScan('wall_color', true), loadScan('wall_normal', false),
+  ]);
+  return { linen, oak, oakNormal, oakRough, wall, wallNormal };
+}
+export type Textures = Awaited<ReturnType<typeof loadTextures>>;
 
 const map = (s: TextureSet, k: 'color' | 'rough' | 'bump') => {
   const t = new DataTexture(s[k] as Uint8Array<ArrayBuffer>, s.width, s.height);
@@ -71,9 +81,11 @@ export class StillLife {
 
   async build(tex: Textures, onStep: (label: string) => void) {
     onStep('Masa kuruluyor'); await pause();
-    const wood = new MeshPhysicalMaterial({ map: map(tex.wood, 'color'), roughnessMap: map(tex.wood, 'rough'), roughness: 1, bumpMap: map(tex.wood, 'bump'), bumpScale: 0.012 });
+    const wood = new MeshPhysicalMaterial({ map: tex.oak, vertexColors: true, roughnessMap: tex.oakRough, roughness: 1, normalMap: tex.oakNormal, normalScale: new Vector2(1.4, 1.4) });
     this.add(tableGeometry(), wood);
-    const plaster = new MeshPhysicalMaterial({ map: map(tex.plaster, 'color'), roughness: 0.93, bumpMap: map(tex.plaster, 'bump'), bumpScale: 0.07 });
+    const plaster = new MeshPhysicalMaterial({ map: tex.wall, roughness: 0.93, normalMap: tex.wallNormal, normalScale: new Vector2(2, 2) });
+    // the scan is a dark render; this lifts it to the albedo of old limewash
+    plaster.color.setRGB(1.95, 1.8, 1.55, LinearSRGBColorSpace);
     this.add(wallGeometry(60, 14.2, 1.2), plaster, 0, -0.5, -14.6);
     this.add(new BoxGeometry(60, 0.45, 1.7), new MeshPhysicalMaterial({ color: '#a3694a', roughness: 0.85 }), 0, 6.8, -14.6);
     this.add(new BoxGeometry(80, 0.4, 60), new MeshPhysicalMaterial({ color: '#9c8a72', roughness: 0.95 }), 0, -7.8, 0);

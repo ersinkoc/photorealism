@@ -130,7 +130,7 @@ export class Studio {
     this.scene.environment = this.sky;
     this.scene.background = this.sky;
 
-    load('Dokular üretiliyor', 0.08);
+    load('Dokular hazırlanıyor', 0.08);
     const textures = await loadTextures();
     await skyDone;
     if (this.disposed) return;

@@ -6,7 +6,7 @@ A still life you can relight. Oranges, coloured drinks and a vase of dying tulip
 
 ![Afternoon light from the right: oranges, four glasses, a linen cloth and wilting tulips](docs/ikindi.jpg)
 
-Move the sun and the whole picture is recomputed: shadows, reflections, the colour of the sky, light bounced off the table, and the coloured patches the drinks throw on the cloth. Nothing is baked, and there are no downloaded models or photographs. Every surface is generated in code when the page loads.
+Move the sun and the whole picture is recomputed: shadows, reflections, the colour of the sky, light bounced off the table, and the coloured patches the drinks throw on the cloth. No lighting is baked. All the geometry is generated in code when the page loads; only the table's oak and the plaster wall use scanned textures.
 
 | Morning | Sunset |
 | --- | --- |
@@ -47,7 +47,8 @@ A browser with WebGPU and a dedicated graphics card. A denoised draft appears af
 - **Drinks:** glass and liquid are closed solids that overlap slightly, so light refracts as it would at a real glass to liquid boundary. The orange juice scatters light inside its volume. (`lib/geometry/glass.ts`)
 - **Oranges:** the pores are displaced geometry, about 320,000 vertices per fruit. (`lib/geometry/orange.ts`)
 - **Tulips:** stems are grown step by step against gravity, and petals curl, shrink, brown and drop with age. (`lib/geometry/tulips.ts`)
-- **Wood, plaster and linen:** generated in web workers. The boards are slices through virtual logs with growth rings. (`lib/textures.ts`)
+- **Wood and plaster:** CC0 scans from [Poly Haven](https://polyhaven.com). Each board is cut from its own strip of the oak. (`public/textures`)
+- **Linen:** an uneven plain weave, generated in web workers. (`lib/textures.ts`)
 - **Finishing:** Open Image Denoise through [oidn-webgpu](https://github.com/pissang/oidn-webgpu), then AgX with a film curve. (`lib/film.ts`)
 
 ## Development
@@ -62,4 +63,4 @@ A push to `main` deploys to GitHub Pages.
 
 ## License
 
-MIT. The denoiser weights in `public/oidn` come from Intel Open Image Denoise and are under Apache 2.0.
+MIT. The denoiser weights in `public/oidn` come from Intel Open Image Denoise and are under Apache 2.0. The scanned textures in `public/textures` are CC0.

@@ -1,6 +1,5 @@
 import { BoxGeometry, BufferAttribute, Vector3, type BufferGeometry } from 'three/webgpu';
 import { clamp, fbm, hex, mix, mixRGB, noise3, smoothstep, worley } from '../noise';
-import { TABLE } from '../textures';
 import { fillet, MeshBuilder, revolve, subdivide } from './build';
 
 /** Stoneware jug: bare clay foot, uneven dip line and an iron-speckled glaze. */
@@ -32,6 +31,10 @@ export function vaseGeometry() {
   });
 }
 
+const TABLE = { width: 19, depth: 9.5, planks: 5 };
+/** Area covered by the oak scan, in decimetres: across and along the grain. */
+const OAK = { across: 11.44, along: 18.3 };
+
 /** Separate boards with eased edges and real gaps. */
 export function tableGeometry() {
   const m = new MeshBuilder(), pw = TABLE.depth / TABLE.planks, uv: number[] = [];
@@ -45,17 +48,23 @@ export function tableGeometry() {
     for (let k = 0; k <= 6; k++) { const t = (k / 6) * Math.PI / 2; sec.push([z1 - R + Math.sin(t) * R, -R + Math.cos(t) * R]); }
     sec.push([z1, -T]);
     const n = sec.length - 1;
+    // every board is cut from its own strip of the scan, shifted along the grain and turned end for end
+    const strip = [3, 0, 4, 1, 2][i] * 0.2 + 0.01, shift = i * 0.37, turn = i % 2 ? -1 : 1;
+    const tone = 1 + 0.16 * noise3(i * 5.7, 2.5, 0.5), warm = 1 + 0.08 * noise3(i * 3.1, 7.5, 0.5);
     m.grid(120, n, false, (u, v, out) => {
       const [z, y] = sec[Math.round(v * n)], x = mix(-X, X, u);
       // slight cupping; the still life stands on y = 0, so the surface never rises above it
       const cup = y > -T ? -0.006 * Math.pow((z - (z0 + z1) / 2) / (pw / 2), 2) - 0.003 * (1 + noise3(x * 0.5, z, i)) : 0;
       out.set(x, y + cup + Math.min(0, drop), z);
-      uv.push(u, (z + TABLE.depth / 2) / TABLE.depth);
+      uv.push(strip + (z - z0) / OAK.across, (turn * x) / OAK.along + shift);
+      const edge = Math.min(z - z0, z1 - z);
+      const c = tone * (0.6 + 0.4 * smoothstep(0, 0.07, edge));
+      return [c * warm, c, c / warm];
     }, true);
   }
   const g = m.build();
   g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
-  g.deleteAttribute('color');
+  g.computeTangents();
   return g;
 }
 
@@ -130,10 +139,11 @@ export function knifeGeometry(): { blade: BufferGeometry; handle: BufferGeometry
   return { blade: b, handle: handle.build(), rivets: rivets.build() };
 }
 
-/** Box with the plaster texture stretched over its full height, so no horizontal seam shows. */
+/** Box with UVs in world units; the plaster scan covers four metres. */
 export function wallGeometry(w: number, h: number, d: number) {
   const g = new BoxGeometry(w, h, d), uv = g.getAttribute('uv'), p = g.getAttribute('position');
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (p.getX(i) + w / 2) / 48, (p.getY(i) + h / 2) / h * 0.998);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (p.getX(i) + w / 2) / 40, (p.getY(i) + h / 2) / 40);
+  g.computeTangents();
   return g;
 }
 
